@@ -3,17 +3,21 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy monorepo manifests
+# Copy all monorepo workspace dependency manifests
 COPY package*.json ./
-COPY packages/shared/package*.json ./packages/shared/
 COPY apps/admin/package*.json ./apps/admin/
+COPY apps/api/package*.json ./apps/api/
 COPY apps/web/package*.json ./apps/web/
+COPY packages/domain/package*.json ./packages/domain/
+COPY packages/shared/package*.json ./packages/shared/
 
+# Install native build tools required by dependencies such as argon2
+RUN apk add --no-cache python3 make g++
 # Install dependencies
 RUN npm ci
 
 # Copy sources
-COPY tsconfig.json ./
+COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
 COPY apps/admin ./apps/admin
 COPY apps/web ./apps/web

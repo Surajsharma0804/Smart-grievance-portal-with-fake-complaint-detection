@@ -6,22 +6,10 @@ import { loginAction, type AuthState } from '@/lib/auth-actions';
 
 const initial: AuthState = {};
 
-const DEMO_ACCOUNTS = [
-  { label: 'Citizen', email: 'citizen@test.com', icon: '👤' },
-  { label: 'Ward Officer', email: 'officer@test.com', icon: '👷' },
-  { label: 'Dept Admin', email: 'admin@test.com', icon: '🏛️' },
-  { label: 'Reviewer', email: 'reviewer@test.com', icon: '🔍' },
-];
-
 export default function LoginPage() {
   const [state, action, pending] = useActionState(loginAction, initial);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-
-  function autofill(demoEmail: string) {
-    setEmail(demoEmail);
-    setPassword('password123');
-  }
 
   return (
     <div className="mx-auto max-w-md mt-8 sm:mt-16 px-4" suppressHydrationWarning>
@@ -39,28 +27,6 @@ export default function LoginPage() {
           <span>⚠️</span> {state.error}
         </div>
       )}
-
-      {/* Demo credentials */}
-      <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl">
-        <p className="text-xs font-semibold text-slate-600 mb-2.5">Quick sign-in (demo accounts):</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {DEMO_ACCOUNTS.map((acc) => (
-            <button
-              key={acc.email}
-              type="button"
-              onClick={() => autofill(acc.email)}
-              className="flex items-center gap-2 p-2 text-left bg-white border border-gray-200 rounded-lg hover:border-teal-400 hover:bg-teal-50 transition-colors text-xs"
-            >
-              <span className="text-base">{acc.icon}</span>
-              <div>
-                <span className="font-medium text-slate-800 block">{acc.label}</span>
-                <span className="text-[10px] text-slate-400">{acc.email}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Form */}
       <form action={action} className="space-y-4">
         <div>

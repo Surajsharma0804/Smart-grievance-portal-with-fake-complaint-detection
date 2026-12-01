@@ -171,11 +171,6 @@ function LoginPage() {
     if (user) navigate('/queue', { replace: true });
   }, [user, navigate]);
 
-  const autofill = (e: string) => {
-    setEmail(e);
-    setPassword('password123');
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -201,27 +196,6 @@ function LoginPage() {
             <span>⚠️</span> {error}
           </div>
         )}
-
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-2">
-          <p className="font-semibold text-slate-700">Quick sign-in (demo credentials):</p>
-          <div className="grid grid-cols-1 gap-1.5">
-            {[
-              { email: 'officer@test.com', label: 'Ward Officer', badge: 'OFFICER', color: 'text-blue-600' },
-              { email: 'admin@test.com', label: 'Dept Admin', badge: 'DEPT_ADMIN', color: 'text-purple-600' },
-              { email: 'reviewer@test.com', label: 'Reviewer', badge: 'REVIEWER', color: 'text-amber-600' },
-            ].map((cred) => (
-              <button
-                key={cred.email}
-                type="button"
-                onClick={() => autofill(cred.email)}
-                className="p-2 text-left bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all flex justify-between items-center"
-              >
-                <span className="font-medium text-slate-800">{cred.label}</span>
-                <span className={`text-[10px] font-semibold ${cred.color}`}>{cred.badge}</span>
-              </button>
-            ))}
-          </div>
-        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -279,19 +253,13 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 // Dashboard Layout with Active Nav
 function DashboardLayout() {
-  const { user, login, logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
-  };
-
-  const handleQuickSwitch = async (email: string) => {
-    await logout();
-    await login(email, 'password123');
-    window.location.reload();
   };
 
   const NAV = [
@@ -345,31 +313,6 @@ function DashboardLayout() {
             }`}>
               {user?.role}
             </span>
-          </div>
-
-          <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
-            <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Switch Persona</p>
-            <div className="grid grid-cols-3 gap-1">
-              {[
-                { email: 'officer@test.com', label: 'Officer', role: 'OFFICER' },
-                { email: 'admin@test.com', label: 'Admin', role: 'DEPT_ADMIN' },
-                { email: 'reviewer@test.com', label: 'Reviewer', role: 'REVIEWER' },
-              ].map((p) => (
-                <button
-                  key={p.email}
-                  type="button"
-                  onClick={() => handleQuickSwitch(p.email)}
-                  title={`Switch to ${p.label}`}
-                  className={`py-1 text-[11px] rounded font-medium transition-colors ${
-                    user?.role === p.role
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <button

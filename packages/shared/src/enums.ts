@@ -8,6 +8,49 @@ export const Role = {
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 
+/** Granular permissions assignable to municipal offices and staff accounts. */
+export const StaffPermission = {
+  VIEW_QUEUE: 'VIEW_QUEUE',
+  UPDATE_STATUS: 'UPDATE_STATUS',
+  RESOLVE_COMPLAINT: 'RESOLVE_COMPLAINT',
+  REVIEW_FLAGGED: 'REVIEW_FLAGGED',
+  SPLIT_CLUSTER: 'SPLIT_CLUSTER',
+  MANAGE_CONTRACTORS: 'MANAGE_CONTRACTORS',
+  MANAGE_OFFICES: 'MANAGE_OFFICES',
+  MANAGE_USERS: 'MANAGE_USERS',
+  EXPORT_REPORTS: 'EXPORT_REPORTS',
+} as const;
+export type StaffPermission = (typeof StaffPermission)[keyof typeof StaffPermission];
+
+export const STAFF_PERMISSION_LABELS: Record<StaffPermission, { label: string; description: string }> = {
+  VIEW_QUEUE: { label: 'View Complaint Queue', description: 'Access assigned and department grievance queues' },
+  UPDATE_STATUS: { label: 'Update Status', description: 'Transition complaint workflow states and add notes' },
+  RESOLVE_COMPLAINT: { label: 'Resolve & Upload Proof', description: 'Mark grievances resolved with geo-verified proof photos' },
+  REVIEW_FLAGGED: { label: 'Review Flagged Cases', description: 'Approve, reject, merge, or reroute flagged complaints' },
+  SPLIT_CLUSTER: { label: 'Split Duplicate Clusters', description: 'Detach mistakenly merged complaints from clusters' },
+  MANAGE_CONTRACTORS: { label: 'Manage Contractors', description: 'Verify contractors and oversee repair projects' },
+  MANAGE_OFFICES: { label: 'Manage Offices', description: 'Create, edit, revoke, and delete municipal offices' },
+  MANAGE_USERS: { label: 'Manage Staff & Permissions', description: 'Edit staff roles, office assignments, and permissions' },
+  EXPORT_REPORTS: { label: 'Analytics & CSV Export', description: 'View analytics dashboards and download grievance CSVs' },
+};
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<Role, StaffPermission[]> = {
+  CITIZEN: [],
+  CONTRACTOR: [],
+  OFFICER: [
+    StaffPermission.VIEW_QUEUE,
+    StaffPermission.UPDATE_STATUS,
+    StaffPermission.RESOLVE_COMPLAINT,
+  ],
+  REVIEWER: [
+    StaffPermission.VIEW_QUEUE,
+    StaffPermission.REVIEW_FLAGGED,
+    StaffPermission.SPLIT_CLUSTER,
+    StaffPermission.EXPORT_REPORTS,
+  ],
+  DEPT_ADMIN: Object.values(StaffPermission),
+};
+
 /** Complaint lifecycle statuses (see design.md §8 state machine). */
 export const ComplaintStatus = {
   SUBMITTED: 'SUBMITTED',

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { User, AuditLog, Department } from '@nagrik-setu/domain';
-import { Role } from '@nagrik-setu/shared';
+import { Role, StaffPermission } from '@nagrik-setu/shared';
 
 let mongod: MongoMemoryServer;
 let app: ReturnType<typeof createApp>;
@@ -171,5 +171,161 @@ describe('Admin CRUD API', () => {
     expect(csvRes.headers['content-type']).toContain('text/csv');
     expect(csvRes.text).toContain('NS-ANALYTICS-1');
     expect(csvRes.text).toContain('WATER');
+  });
+
+  it('allows DEPT_ADMIN to edit office details/permissions, revoke/restore, and delete offices cleanly', async () => {
+    const cookies = await loginAsRole(Role.DEPT_ADMIN, 'office_admin@test.com');
+
+    const createRes = await request(app)
+      .post('/admin/departments')
+      .set('Cookie', cookies)
+      .send({
+        code: 'WATER',
+        name: 'Water Supply Office',
+        officeHead: 'Executive Engineer',
+        officeLocation: 'Block B, Sector 17',
+        contactEmail: 'water@city.gov',
+        contactPhone: '0172-2700100',
+        description: 'Handles pipe leaks and supply pressure',
+        categories: ['WATER'],
+        permissions: [StaffPermission.VIEW_QUEUE, StaffPermission.UPDATE_STATUS],
+        defaultSlaHours: 24,
+      });
+
+    expect(createRes.status).toBe(201);
+    const deptId = createRes.body.department._id;
+
+    // Assign an officer to this office so we verify unassignment on delete
+    const officer = await User.create({
+      name: 'Water Officer',
+      email: 'water.officer@test.com',
+      passwordHash: '$argon2id$fake',
+      role: Role.OFFICER,
+      departmentId: deptId,
+    });
+
+    // Edit office name, details & permissions
+    const editRes = await request(app)
+      .put(`/admin/departments/${deptId}`)
+      .set('Cookie', cookies)
+      .send({
+        name: 'Municipal Water & Drainage Office',
+        officeHead: 'Chief Hydro Engineer',
+        permissions: [
+          StaffPermission.VIEW_QUEUE,
+          StaffPermission.UPDATE_STATUS,
+          StaffPermission.RESOLVE_COMPLAINT,
+        ],
+      });
+
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.department.name).toBe('Municipal Water & Drainage Office');
+    expect(editRes.body.department.officeHead).toBe('Chief Hydro Engineer');
+    expect(editRes.body.department.permissions).toContain(StaffPermission.RESOLVE_COMPLAINT);
+
+    // Revoke office -> hidden from public departments
+    const revokeRes = await request(app)
+      .patch(`/admin/departments/${deptId}/revoke`)
+      .set('Cookie', cookies)
+      .send({ revoked: true, reason: 'Temporary reorganization' });
+
+    expect(revokeRes.status).toBe(200);
+    expect(revokeRes.body.department.isActive).toBe(false);
+    expect(revokeRes.body.department.revokedReason).toBe('Temporary reorganization');
+
+    const publicDuringRevoke = await request(app).get('/public/departments');
+    expect(publicDuringRevoke.status).toBe(200);
+    expect(publicDuringRevoke.body.departments).toHaveLength(0);
+
+    // Restore office -> visible again publicly
+    const restoreRes = await request(app)
+      .patch(`/admin/departments/${deptId}/revoke`)
+      .set('Cookie', cookies)
+      .send({ revoked: false });
+
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.body.department.isActive).toBe(true);
+
+    const publicAfterRestore = await request(app).get('/public/departments');
+    expect(publicAfterRestore.body.departments).toHaveLength(1);
+
+    // Delete office -> clears officer departmentId
+    const delRes = await request(app)
+      .delete(`/admin/departments/${deptId}`)
+      .set('Cookie', cookies);
+
+    expect(delRes.status).toBe(200);
+    const refreshedOfficer = await User.findById(officer._id);
+    expect(refreshedOfficer?.departmentId).toBeUndefined();
+  });
+
+  it('allows DEPT_ADMIN to edit staff details/permissions, revoke/restore, and delete users', async () => {
+    const cookies = await loginAsRole(Role.DEPT_ADMIN, 'staff_admin@test.com');
+    const dept = await Department.create({
+      code: 'SAN',
+      name: 'Sanitation Office',
+      defaultSlaHours: 24,
+    });
+
+    const target = await User.create({
+      name: 'Field Officer One',
+      email: 'field1@test.com',
+      passwordHash: '$argon2id$fake',
+      role: Role.OFFICER,
+    });
+
+    // Update name, phone, role, office & permissions
+    const updateRes = await request(app)
+      .put(`/admin/users/${target._id}`)
+      .set('Cookie', cookies)
+      .send({
+        name: 'Senior Field Officer',
+        phone: '+91-9999900000',
+        role: Role.REVIEWER,
+        departmentId: dept._id.toString(),
+        permissions: [StaffPermission.VIEW_QUEUE, StaffPermission.REVIEW_FLAGGED, StaffPermission.EXPORT_REPORTS],
+      });
+
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.user.name).toBe('Senior Field Officer');
+    expect(updateRes.body.user.role).toBe(Role.REVIEWER);
+    expect(updateRes.body.user.departmentId.code).toBe('SAN');
+    expect(updateRes.body.user.permissions).toEqual([
+      StaffPermission.VIEW_QUEUE,
+      StaffPermission.REVIEW_FLAGGED,
+      StaffPermission.EXPORT_REPORTS,
+    ]);
+
+    // Revoke user access
+    const revokeRes = await request(app)
+      .patch(`/admin/users/${target._id}/revoke`)
+      .set('Cookie', cookies)
+      .send({ revoked: true });
+
+    expect(revokeRes.status).toBe(200);
+    expect(new Date(revokeRes.body.user.suspendedUntil).getTime()).toBeGreaterThan(Date.now());
+
+    // Restore user access
+    const restoreRes = await request(app)
+      .patch(`/admin/users/${target._id}/revoke`)
+      .set('Cookie', cookies)
+      .send({ revoked: false });
+
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.body.user.suspendedUntil).toBeUndefined();
+
+    // Prevent self-delete
+    const adminUser = await User.findOne({ email: 'staff_admin@test.com' });
+    const selfDelRes = await request(app)
+      .delete(`/admin/users/${adminUser!._id}`)
+      .set('Cookie', cookies);
+    expect(selfDelRes.status).toBe(400);
+
+    // Delete target user
+    const delRes = await request(app)
+      .delete(`/admin/users/${target._id}`)
+      .set('Cookie', cookies);
+    expect(delRes.status).toBe(200);
+    expect(await User.findById(target._id)).toBeNull();
   });
 });

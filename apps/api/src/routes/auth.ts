@@ -101,7 +101,19 @@ authRouter.get('/auth/me', cookieParser(), async (req: Request, res: Response) =
     res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'User not found' } });
     return;
   }
+  if (user.suspendedUntil && user.suspendedUntil > new Date()) {
+    clearCookies(res);
+    res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Account access has been revoked' } });
+    return;
+  }
   res.json({
-    user: { id: user._id, name: user.name, email: user.email, role: user.role },
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      departmentId: user.departmentId,
+      permissions: user.permissions ?? [],
+    },
   });
 });

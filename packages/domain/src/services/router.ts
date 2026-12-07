@@ -101,10 +101,11 @@ export async function routeComplaint(input: RoutingInput): Promise<RoutingResult
     };
   }
 
-  // 4. Officer assignment (least workload in ward pool)
+  // 4. Officer assignment (least workload in ward pool, excluding revoked/suspended officers)
   const officers = await User.find({
     role: Role.OFFICER,
     departmentId,
+    $or: [{ suspendedUntil: null }, { suspendedUntil: { $lte: new Date() } }],
   });
 
   let assigneeId: Types.ObjectId | undefined;

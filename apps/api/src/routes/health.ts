@@ -76,7 +76,7 @@ healthRouter.get('/public/stats', async (_req: Request, res: Response) => {
  */
 healthRouter.get('/public/departments', async (_req: Request, res: Response) => {
   try {
-    const departments = await Department.find().sort({ code: 1 });
+    const departments = await Department.find({ isActive: { $ne: false } }).sort({ code: 1 });
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.json({ departments });
   } catch (err: any) {

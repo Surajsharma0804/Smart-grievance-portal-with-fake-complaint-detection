@@ -10,6 +10,7 @@ export interface IUser extends Document {
   role: Role;
   departmentId?: Types.ObjectId;
   wardIds: Types.ObjectId[];
+  permissions: string[];
   emailVerifiedAt?: Date;
   reputation: {
     confirmed: number;
@@ -36,6 +37,7 @@ const userSchema = new Schema<IUser>(
     },
     departmentId: { type: Schema.Types.ObjectId, ref: 'Department' },
     wardIds: [{ type: Schema.Types.ObjectId, ref: 'Ward' }],
+    permissions: { type: [String], default: [] },
     emailVerifiedAt: { type: Date },
     reputation: {
       confirmed: { type: Number, default: 0 },

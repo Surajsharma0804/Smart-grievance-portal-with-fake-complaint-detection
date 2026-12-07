@@ -72,6 +72,10 @@ export async function login(
     throw Errors.unauthorized('Invalid email or password');
   }
 
+  if (user.suspendedUntil && user.suspendedUntil > new Date()) {
+    throw Errors.forbidden('Account access has been revoked or suspended by an administrator');
+  }
+
   // Rotate token family on each login
   const family = randomUUID();
   user.refreshTokenFamily = family;
@@ -121,6 +125,10 @@ export async function refresh(
   const user = await User.findById(decoded.sub).select('+refreshTokenFamily');
   if (!user) {
     throw Errors.unauthorized('User not found');
+  }
+
+  if (user.suspendedUntil && user.suspendedUntil > new Date()) {
+    throw Errors.forbidden('Account access has been revoked or suspended by an administrator');
   }
 
   // Reuse detection: if the family doesn't match, someone reused an old token.

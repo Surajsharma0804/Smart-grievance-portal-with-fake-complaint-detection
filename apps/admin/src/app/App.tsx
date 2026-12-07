@@ -1,6 +1,13 @@
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router';
 import { useState, useEffect, useCallback, createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
+import {
+  StaffPermission,
+  STAFF_PERMISSION_LABELS,
+  DEFAULT_ROLE_PERMISSIONS,
+  CategoryCode,
+  Role,
+} from '@nagrik-setu/shared';
 
 // Auth Context
 interface User {
@@ -320,8 +327,8 @@ function DashboardLayout() {
     { to: '/queue', label: 'Officer Queue', icon: '📋' },
     { to: '/review', label: 'Review Workbench', icon: '🔍' },
     { to: '/analytics', label: 'Analytics', icon: '📊' },
-    { to: '/admin/departments', label: 'Departments', icon: '🏛️' },
-    { to: '/admin/users', label: 'User Directory', icon: '👥' },
+    { to: '/admin/departments', label: 'Offices & Depts', icon: '🏢' },
+    { to: '/admin/users', label: 'Staff & Permissions', icon: '👥' },
     { to: '/admin/contractors', label: 'Contractors', icon: '🏗️' },
   ];
 
@@ -1164,16 +1171,58 @@ function AnalyticsPage() {
   );
 }
 
-// Departments Page
+const ALL_PERMISSIONS = Object.values(StaffPermission) as StaffPermission[];
+const ALL_CATEGORIES = Object.values(CategoryCode) as string[];
+const ALL_ROLES = Object.values(Role) as Role[];
+
+const DEFAULT_OFFICE_PERMISSIONS: StaffPermission[] = [
+  StaffPermission.VIEW_QUEUE,
+  StaffPermission.UPDATE_STATUS,
+  StaffPermission.RESOLVE_COMPLAINT,
+];
+
+// Offices & Departments Administration Page
 function DeptPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
+  // Create Office Form state
+  const [showCreate, setShowCreate] = useState(false);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [sla, setSla] = useState(48);
+  const [officeHead, setOfficeHead] = useState('');
+  const [officeLocation, setOfficeLocation] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [description, setDescription] = useState('');
+  const [categories, setCategories] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<string[]>(DEFAULT_OFFICE_PERMISSIONS);
+  const [saving, setSaving] = useState(false);
+
+  // Edit Office Modal state
+  const [editingDept, setEditingDept] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({
+    code: '',
+    name: '',
+    defaultSlaHours: 48,
+    officeHead: '',
+    officeLocation: '',
+    contactEmail: '',
+    contactPhone: '',
+    description: '',
+    categories: [] as string[],
+    permissions: [] as string[],
+  });
+
+  // Revoke / Delete Confirmation Modal state
+  const [revokeTarget, setRevokeTarget] = useState<any | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
   const isAdmin = user?.role === 'DEPT_ADMIN';
 
@@ -1184,7 +1233,7 @@ function DeptPage() {
       .then(async (r) => {
         if (!r.ok) {
           const err = await r.json().catch(() => null);
-          throw new Error(err?.error?.message || `Failed to fetch departments (${r.status})`);
+          throw new Error(err?.error?.message || `Failed to fetch offices (${r.status})`);
         }
         return r.json();
       })
@@ -1195,64 +1244,301 @@ function DeptPage() {
 
   useEffect(() => { fetchDepts(); }, [fetchDepts]);
 
+  const toggleItem = (list: string[], val: string) =>
+    list.includes(val) ? list.filter((x) => x !== val) : [...list, val];
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/departments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ code, name, defaultSlaHours: Number(sla) }),
-    });
-    if (res.ok) {
-      setCode('');
-      setName('');
-      addToast('Department created', 'success');
-      fetchDepts();
-    } else {
-      const err = await res.json().catch(() => null);
-      addToast(err?.error?.message || 'Failed to create department', 'error');
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/departments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          code: code.trim().toUpperCase(),
+          name: name.trim(),
+          defaultSlaHours: Number(sla),
+          officeHead: officeHead.trim() || undefined,
+          officeLocation: officeLocation.trim() || undefined,
+          contactEmail: contactEmail.trim() || undefined,
+          contactPhone: contactPhone.trim() || undefined,
+          description: description.trim() || undefined,
+          categories,
+          permissions,
+        }),
+      });
+      if (res.ok) {
+        setCode('');
+        setName('');
+        setSla(48);
+        setOfficeHead('');
+        setOfficeLocation('');
+        setContactEmail('');
+        setContactPhone('');
+        setDescription('');
+        setCategories([]);
+        setPermissions(DEFAULT_OFFICE_PERMISSIONS);
+        setShowCreate(false);
+        addToast('Office created successfully', 'success');
+        fetchDepts();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to create office', 'error');
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
+  const openEdit = (dept: any) => {
+    setEditingDept(dept);
+    setEditForm({
+      code: dept.code || '',
+      name: dept.name || '',
+      defaultSlaHours: dept.defaultSlaHours || 48,
+      officeHead: dept.officeHead || '',
+      officeLocation: dept.officeLocation || '',
+      contactEmail: dept.contactEmail || '',
+      contactPhone: dept.contactPhone || '',
+      description: dept.description || '',
+      categories: Array.isArray(dept.categories) ? dept.categories : [],
+      permissions:
+        Array.isArray(dept.permissions) && dept.permissions.length > 0
+          ? dept.permissions
+          : DEFAULT_OFFICE_PERMISSIONS,
+    });
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDept) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/departments/${editingDept._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          code: editForm.code.trim().toUpperCase(),
+          name: editForm.name.trim(),
+          defaultSlaHours: Number(editForm.defaultSlaHours),
+          officeHead: editForm.officeHead.trim(),
+          officeLocation: editForm.officeLocation.trim(),
+          contactEmail: editForm.contactEmail.trim(),
+          contactPhone: editForm.contactPhone.trim(),
+          description: editForm.description.trim(),
+          categories: editForm.categories,
+          permissions: editForm.permissions,
+        }),
+      });
+      if (res.ok) {
+        setEditingDept(null);
+        addToast('Office details and permissions updated', 'success');
+        fetchDepts();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to update office', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRevokeToggle = async (dept: any, revoked: boolean, reason?: string) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/departments/${dept._id}/revoke`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ revoked, reason }),
+      });
+      if (res.ok) {
+        setRevokeTarget(null);
+        setRevokeReason('');
+        addToast(revoked ? `Office "${dept.name}" revoked` : `Office "${dept.name}" restored`, 'success');
+        fetchDepts();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to update office status', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (dept: any) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/departments/${dept._id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setDeleteTarget(null);
+        addToast(`Office "${dept.name}" deleted`, 'success');
+        fetchDepts();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to delete office', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filtered = departments.filter((d) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      d.name?.toLowerCase().includes(q) ||
+      d.code?.toLowerCase().includes(q) ||
+      d.officeHead?.toLowerCase().includes(q) ||
+      d.officeLocation?.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Department Administration</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage municipal service divisions and SLA commitments.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Offices &amp; Department Administration</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Edit municipal office names, contact details, SLA standards, and required operational permissions.
+          </p>
         </div>
-        <button
-          onClick={fetchDepts}
-          className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 shadow-sm inline-flex items-center gap-2"
-        >
-          <span>🔄</span> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <button
+              onClick={() => setShowCreate((v) => !v)}
+              className="px-4 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium hover:bg-teal-800 shadow-sm inline-flex items-center gap-1.5"
+            >
+              <span>{showCreate ? '✕ Close Form' : '+ Add Office'}</span>
+            </button>
+          )}
+          <button
+            onClick={fetchDepts}
+            className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 shadow-sm inline-flex items-center gap-2"
+          >
+            <span>🔄</span> Refresh
+          </button>
+        </div>
       </div>
 
-      {!isAdmin ? (
-        <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 rounded-xl text-xs flex items-center gap-2">
+      {!isAdmin && (
+        <div className="p-3 bg-teal-50 border border-teal-200 text-teal-800 rounded-xl text-xs flex items-center gap-2">
           <span>ℹ️</span>
-          <span>Viewing departments. Creating new departments requires the <strong>Dept Admin</strong> role.</span>
+          <span>Viewing offices. Editing, revoking, or deleting offices requires the <strong>Dept Admin</strong> role.</span>
         </div>
-      ) : (
-        <form onSubmit={handleCreate} className="p-4 bg-white border border-slate-200 rounded-xl flex gap-3 items-end shadow-sm">
-          <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Code</label>
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. ROADS" required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      )}
+
+      {isAdmin && showCreate && (
+        <form onSubmit={handleCreate} className="p-5 bg-white border border-slate-200 rounded-xl shadow-sm space-y-4">
+          <h2 className="font-semibold text-slate-900 text-sm">Register New Municipal Office / Department</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Office Code *</label>
+              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. ROADS" required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Office / Department Name *</label>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Roads & Infrastructure Division" required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Default SLA (Hours) *</label>
+              <input type="number" min={1} value={sla} onChange={(e) => setSla(Number(e.target.value))} required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
           </div>
-          <div className="flex-[2]">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Roads & Infrastructure" required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Office Head / Nodal Officer</label>
+              <input value={officeHead} onChange={(e) => setOfficeHead(e.target.value)} placeholder="e.g. Chief Engineer (Civil)" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Office Address / Wing</label>
+              <input value={officeLocation} onChange={(e) => setOfficeLocation(e.target.value)} placeholder="e.g. Room 204, Municipal Annex" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Contact Email</label>
+                <input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="roads@city.gov" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
+                <input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="0172-2700001" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              </div>
+            </div>
           </div>
-          <div className="w-28">
-            <label className="block text-xs font-medium text-slate-700 mb-1">SLA (Hours)</label>
-            <input type="number" value={sla} onChange={(e) => setSla(Number(e.target.value))} required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Office Mandate / Details</label>
+            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe office jurisdiction, responsibilities, and escalation notes..." className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
-          <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 whitespace-nowrap">
-            Add Department
-          </button>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">Assigned Grievance Categories</label>
+            <div className="flex flex-wrap gap-1.5">
+              {ALL_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategories((prev) => toggleItem(prev, cat))}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    categories.includes(cat)
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">Office Operational Permissions</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {ALL_PERMISSIONS.map((perm) => (
+                <label key={perm} className="flex items-start gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer hover:bg-teal-50/40">
+                  <input
+                    type="checkbox"
+                    checked={permissions.includes(perm)}
+                    onChange={() => setPermissions((prev) => toggleItem(prev, perm))}
+                    className="mt-0.5 accent-teal-700"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">{STAFF_PERMISSION_LABELS[perm].label}</p>
+                    <p className="text-[11px] text-slate-500">{STAFF_PERMISSION_LABELS[perm].description}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className="px-5 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium hover:bg-teal-800 disabled:opacity-50">
+              {saving ? 'Saving...' : 'Create Office'}
+            </button>
+          </div>
         </form>
       )}
+
+      {/* Search Bar */}
+      <div className="flex items-center justify-between gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search offices by name, code, head, or location..."
+          className="w-full max-w-md border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+        />
+        <span className="text-xs text-slate-500">{filtered.length} office{filtered.length !== 1 ? 's' : ''}</span>
+      </div>
 
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-center gap-2">
@@ -1262,58 +1548,335 @@ function DeptPage() {
 
       {loading ? (
         <div className="flex items-center justify-center p-16 gap-3">
-          <Spinner /> <span className="text-sm text-slate-500">Loading departments...</span>
+          <Spinner /> <span className="text-sm text-slate-500">Loading offices...</span>
         </div>
-      ) : departments.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState
-          icon="🏛️"
-          title="No departments found"
-          subtitle="Departments may not have been seeded yet. Try refreshing or contact the administrator."
+          icon="🏢"
+          title="No offices found"
+          subtitle="Try clearing the search filter or add a new municipal office."
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
               <tr>
                 <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Office Name &amp; Details</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Categories &amp; Permissions</th>
                 <th className="px-4 py-3">Default SLA</th>
+                {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {departments.map((d) => (
-                <tr key={d._id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono font-medium text-xs text-blue-600">{d.code}</td>
-                  <td className="px-4 py-3 font-medium text-slate-900">{d.name}</td>
-                  <td className="px-4 py-3 text-slate-600">{d.defaultSlaHours} hours</td>
-                </tr>
-              ))}
+              {filtered.map((d) => {
+                const active = d.isActive !== false;
+                const perms: string[] = Array.isArray(d.permissions) && d.permissions.length > 0
+                  ? d.permissions
+                  : DEFAULT_OFFICE_PERMISSIONS;
+                const cats: string[] = Array.isArray(d.categories) ? d.categories : [];
+
+                return (
+                  <tr key={d._id} className={`hover:bg-slate-50 align-top ${!active ? 'bg-red-50/30' : ''}`}>
+                    <td className="px-4 py-3 font-mono font-semibold text-xs text-teal-700 whitespace-nowrap">{d.code}</td>
+                    <td className="px-4 py-3 max-w-xs">
+                      <p className="font-semibold text-slate-900">{d.name}</p>
+                      {d.description && <p className="text-xs text-slate-500 mt-0.5">{d.description}</p>}
+                      <div className="mt-1.5 space-y-0.5 text-xs text-slate-500">
+                        {d.officeHead && <p>👤 Head: <span className="text-slate-700 font-medium">{d.officeHead}</span></p>}
+                        {d.officeLocation && <p>📍 {d.officeLocation}</p>}
+                        {(d.contactEmail || d.contactPhone) && (
+                          <p>📞 {[d.contactPhone, d.contactEmail].filter(Boolean).join(' | ')}</p>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {active ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">
+                          Active
+                        </span>
+                      ) : (
+                        <div>
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                            Revoked
+                          </span>
+                          {d.revokedReason && (
+                            <p className="text-[11px] text-red-600 mt-1 max-w-[160px] whitespace-normal">{d.revokedReason}</p>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 max-w-sm">
+                      {cats.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-1.5">
+                          {cats.map((c) => (
+                            <span key={c} className="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200 font-medium">
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1">
+                        {perms.map((p) => (
+                          <span key={p} className="text-[10px] bg-teal-50 text-teal-800 px-1.5 py-0.5 rounded border border-teal-200 font-medium">
+                            {STAFF_PERMISSION_LABELS[p as StaffPermission]?.label || p}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{d.defaultSlaHours} hours</td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEdit(d)}
+                            className="px-2.5 py-1 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-100"
+                          >
+                            Edit
+                          </button>
+                          {active ? (
+                            <button
+                              onClick={() => { setRevokeTarget(d); setRevokeReason(''); }}
+                              className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-medium hover:bg-amber-100"
+                            >
+                              Revoke
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleRevokeToggle(d, false)}
+                              disabled={saving}
+                              className="px-2.5 py-1 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 disabled:opacity-50"
+                            >
+                              Restore
+                            </button>
+                          )}
+                          <button
+                            onClick={() => setDeleteTarget(d)}
+                            className="px-2.5 py-1 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium hover:bg-red-100"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Edit Office Modal */}
+      {editingDept && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveEdit} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Edit Office: {editingDept.name}</h2>
+                <p className="text-xs text-slate-500">Update office identity, contact details, categories, and operational permissions.</p>
+              </div>
+              <button type="button" onClick={() => setEditingDept(null)} className="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Office Code *</label>
+                <input value={editForm.code} onChange={(e) => setEditForm({ ...editForm, code: e.target.value })} required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Office Name *</label>
+                <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Default SLA (h) *</label>
+                <input type="number" min={1} value={editForm.defaultSlaHours} onChange={(e) => setEditForm({ ...editForm, defaultSlaHours: Number(e.target.value) })} required className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Office Head / Nodal Officer</label>
+                <input value={editForm.officeHead} onChange={(e) => setEditForm({ ...editForm, officeHead: e.target.value })} placeholder="e.g. Executive Engineer" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Office Location / Building</label>
+                <input value={editForm.officeLocation} onChange={(e) => setEditForm({ ...editForm, officeLocation: e.target.value })} placeholder="e.g. Sector 17 Annex, Floor 2" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Contact Email</label>
+                <input type="email" value={editForm.contactEmail} onChange={(e) => setEditForm({ ...editForm, contactEmail: e.target.value })} placeholder="office@city.gov" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Contact Phone</label>
+                <input value={editForm.contactPhone} onChange={(e) => setEditForm({ ...editForm, contactPhone: e.target.value })} placeholder="0172-2700001" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Office Details &amp; Notes</label>
+              <textarea rows={2} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">Handled Grievance Categories</label>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, categories: toggleItem(editForm.categories, cat) })}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      editForm.categories.includes(cat)
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">Office Permissions</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {ALL_PERMISSIONS.map((perm) => (
+                  <label key={perm} className="flex items-start gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer hover:bg-teal-50/40">
+                    <input
+                      type="checkbox"
+                      checked={editForm.permissions.includes(perm)}
+                      onChange={() => setEditForm({ ...editForm, permissions: toggleItem(editForm.permissions, perm) })}
+                      className="mt-0.5 accent-teal-700"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">{STAFF_PERMISSION_LABELS[perm].label}</p>
+                      <p className="text-[11px] text-slate-500">{STAFF_PERMISSION_LABELS[perm].description}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={() => setEditingDept(null)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-5 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium hover:bg-teal-800 disabled:opacity-50">
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Revoke Office Confirmation Modal */}
+      {revokeTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Revoke Office Authority?</h3>
+            <p className="text-sm text-slate-600">
+              Revoking <strong>{revokeTarget.name}</strong> ({revokeTarget.code}) hides it from public department listings and marks its status as revoked until restored.
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Revocation Reason (optional)</label>
+              <input
+                value={revokeReason}
+                onChange={(e) => setRevokeReason(e.target.value)}
+                placeholder="e.g. Merged with Public Works Division"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRevokeTarget(null)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleRevokeToggle(revokeTarget, true, revokeReason)}
+                className="px-4 py-2 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-700 disabled:opacity-50"
+              >
+                {saving ? 'Revoking...' : 'Confirm Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Office Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-lg font-bold text-red-700">Delete Office Permanently?</h3>
+            <p className="text-sm text-slate-600">
+              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong> ({deleteTarget.code})? Assigned officers will be unassigned from this office. This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleDelete(deleteTarget)}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              >
+                {saving ? 'Deleting...' : 'Delete Office'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-// Users Page
+// Users, Officers & Permissions Management Page
 function UsersPage() {
+  const { user: currentUser } = useAuth();
+  const { addToast } = useToast();
   const [users, setUsers] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [saving, setSaving] = useState(false);
+
+  // Edit User Modal state
+  const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    phone: '',
+    role: 'CITIZEN' as Role,
+    departmentId: '',
+    permissions: [] as string[],
+  });
+
+  // Delete User Modal state
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+
+  const isAdmin = currentUser?.role === 'DEPT_ADMIN';
 
   const fetchUsers = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetch('/api/admin/users', { credentials: 'include' })
-      .then(async (r) => {
+    Promise.all([
+      fetch('/api/admin/users', { credentials: 'include' }).then(async (r) => {
         if (!r.ok) {
           const err = await r.json().catch(() => null);
           throw new Error(err?.error?.message || `Failed to fetch users (${r.status})`);
         }
         return r.json();
+      }),
+      fetch('/api/admin/departments', { credentials: 'include' }).then((r) => (r.ok ? r.json() : { departments: [] })),
+    ])
+      .then(([uData, dData]) => {
+        setUsers(uData.users || []);
+        setDepartments(dData.departments || []);
       })
-      .then((data) => setUsers(data.users || []))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -1322,20 +1885,133 @@ function UsersPage() {
 
   const roleBadge = (role: string) => {
     const styles: Record<string, string> = {
-      OFFICER: 'bg-blue-50 text-blue-700 border-blue-200',
-      DEPT_ADMIN: 'bg-purple-50 text-purple-700 border-purple-200',
+      OFFICER: 'bg-sky-50 text-sky-700 border-sky-200',
+      DEPT_ADMIN: 'bg-teal-50 text-teal-800 border-teal-200',
       REVIEWER: 'bg-amber-50 text-amber-700 border-amber-200',
+      CONTRACTOR: 'bg-orange-50 text-orange-700 border-orange-200',
       CITIZEN: 'bg-green-50 text-green-700 border-green-200',
     };
     return styles[role] || 'bg-slate-100 text-slate-700 border-slate-200';
   };
 
+  const isUserRevoked = (u: any) => Boolean(u.suspendedUntil && new Date(u.suspendedUntil) > new Date());
+
+  const openEditUser = (u: any) => {
+    const roleVal = (u.role as Role) || Role.CITIZEN;
+    const currentPerms =
+      Array.isArray(u.permissions) && u.permissions.length > 0
+        ? u.permissions
+        : DEFAULT_ROLE_PERMISSIONS[roleVal] || [];
+    setEditingUser(u);
+    setEditForm({
+      name: u.name || '',
+      phone: u.phone || '',
+      role: roleVal,
+      departmentId: typeof u.departmentId === 'object' && u.departmentId?._id ? u.departmentId._id : u.departmentId || '',
+      permissions: [...currentPerms],
+    });
+  };
+
+  const togglePermission = (perm: string) => {
+    setEditForm((prev) => ({
+      ...prev,
+      permissions: prev.permissions.includes(perm)
+        ? prev.permissions.filter((p) => p !== perm)
+        : [...prev.permissions, perm],
+    }));
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${editingUser._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          phone: editForm.phone.trim() || null,
+          role: editForm.role,
+          departmentId: editForm.departmentId || null,
+          permissions: editForm.permissions,
+        }),
+      });
+      if (res.ok) {
+        setEditingUser(null);
+        addToast('Staff details and permissions updated', 'success');
+        fetchUsers();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to update user', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRevokeUser = async (u: any, revoked: boolean) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${u._id}/revoke`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ revoked }),
+      });
+      if (res.ok) {
+        addToast(revoked ? `Access revoked for ${u.name}` : `Access restored for ${u.name}`, 'success');
+        fetchUsers();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to update access status', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteUser = async (u: any) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${u._id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setDeleteTarget(null);
+        addToast(`User "${u.name}" deleted`, 'success');
+        fetchUsers();
+      } else {
+        const err = await res.json().catch(() => null);
+        addToast(err?.error?.message || 'Failed to delete user', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredUsers = users.filter((u) => {
+    if (roleFilter === 'REVOKED' && !isUserRevoked(u)) return false;
+    if (roleFilter !== 'ALL' && roleFilter !== 'REVOKED' && u.role !== roleFilter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.name?.toLowerCase().includes(q) ||
+      u.email?.toLowerCase().includes(q) ||
+      u.departmentId?.name?.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">User Directory & Roles</h1>
-          <p className="text-sm text-slate-500 mt-1">Authorized officers, reviewers, and department administrators.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Staff Directory, Offices &amp; Permissions</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Edit staff details, assign offices, customize permissions, or revoke/delete accounts.
+          </p>
         </div>
         <button
           onClick={fetchUsers}
@@ -1343,6 +2019,40 @@ function UsersPage() {
         >
           <span>🔄</span> Refresh
         </button>
+      </div>
+
+      {!isAdmin && (
+        <div className="p-3 bg-teal-50 border border-teal-200 text-teal-800 rounded-xl text-xs flex items-center gap-2">
+          <span>ℹ️</span>
+          <span>Viewing user directory. Editing permissions, revoking, or deleting accounts requires the <strong>Dept Admin</strong> role.</span>
+        </div>
+      )}
+
+      {/* Search & Role Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search staff by name, email, or office..."
+          className="w-full max-w-sm border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {['ALL', ...ALL_ROLES, 'REVOKED'].map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRoleFilter(r)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                roleFilter === r
+                  ? 'bg-teal-700 text-white border-teal-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
       </div>
 
       {error && (
@@ -1355,38 +2065,252 @@ function UsersPage() {
         <div className="flex items-center justify-center p-16 gap-3">
           <Spinner /> <span className="text-sm text-slate-500">Loading user directory...</span>
         </div>
-      ) : users.length === 0 ? (
+      ) : filteredUsers.length === 0 ? (
         <EmptyState
           icon="👥"
-          title="No users found"
-          subtitle="User accounts may not have been seeded yet."
+          title="No users match your filter"
+          subtitle="Try clearing the search query or selecting a different role filter."
         />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
               <tr>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">User / Contact</th>
+                <th className="px-4 py-3">Role &amp; Office</th>
+                <th className="px-4 py-3">Permissions</th>
+                <th className="px-4 py-3">Access</th>
                 <th className="px-4 py-3">Reputation</th>
+                {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u._id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
-                  <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${roleBadge(u.role)}`}>
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{u.reputation?.score ?? 100}/100</td>
-                </tr>
-              ))}
+              {filteredUsers.map((u) => {
+                const revoked = isUserRevoked(u);
+                const isSelf = u._id === currentUser?.id;
+                const roleKey = (u.role as Role) || Role.CITIZEN;
+                const effectivePerms: string[] =
+                  Array.isArray(u.permissions) && u.permissions.length > 0
+                    ? u.permissions
+                    : DEFAULT_ROLE_PERMISSIONS[roleKey] || [];
+                const isCustomPerms = Array.isArray(u.permissions) && u.permissions.length > 0;
+
+                return (
+                  <tr key={u._id} className={`hover:bg-slate-50 align-top ${revoked ? 'bg-red-50/30' : ''}`}>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">
+                        {u.name} {isSelf && <span className="text-[10px] text-teal-700 font-semibold">(You)</span>}
+                      </p>
+                      <p className="text-xs text-slate-500">{u.email}</p>
+                      {u.phone && <p className="text-xs text-slate-400">📞 {u.phone}</p>}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${roleBadge(u.role)}`}>
+                        {u.role}
+                      </span>
+                      {u.departmentId && (
+                        <p className="text-xs text-slate-600 mt-1">
+                          🏢 {typeof u.departmentId === 'object' ? `${u.departmentId.name} (${u.departmentId.code})` : u.departmentId}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 max-w-xs">
+                      {effectivePerms.length === 0 ? (
+                        <span className="text-xs text-slate-400">Standard citizen/portal access</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {effectivePerms.map((p) => (
+                            <span
+                              key={p}
+                              className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${
+                                isCustomPerms
+                                  ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {STAFF_PERMISSION_LABELS[p as StaffPermission]?.label || p}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {revoked ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                          Revoked
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200">
+                          Active
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">{u.reputation?.score ?? 100}/100</td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEditUser(u)}
+                            className="px-2.5 py-1 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-100"
+                          >
+                            Edit
+                          </button>
+                          {!isSelf && (
+                            <>
+                              {revoked ? (
+                                <button
+                                  onClick={() => handleRevokeUser(u, false)}
+                                  disabled={saving}
+                                  className="px-2.5 py-1 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 disabled:opacity-50"
+                                >
+                                  Restore
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => handleRevokeUser(u, true)}
+                                  disabled={saving}
+                                  className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-medium hover:bg-amber-100 disabled:opacity-50"
+                                >
+                                  Revoke
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setDeleteTarget(u)}
+                                className="px-2.5 py-1 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium hover:bg-red-100"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Edit Staff / User Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveUser} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Edit User &amp; Permissions: {editingUser.name}</h2>
+                <p className="text-xs text-slate-500">{editingUser.email}</p>
+              </div>
+              <button type="button" onClick={() => setEditingUser(null)} className="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Full Name *</label>
+                <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required minLength={2} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Phone Number</label>
+                <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} placeholder="e.g. +91 98765 43210" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">System Role *</label>
+                <select
+                  value={editForm.role}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as Role;
+                    setEditForm({
+                      ...editForm,
+                      role: nextRole,
+                      permissions: [...(DEFAULT_ROLE_PERMISSIONS[nextRole] || [])],
+                    });
+                  }}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                >
+                  {ALL_ROLES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Assigned Municipal Office</label>
+                <select
+                  value={editForm.departmentId}
+                  onChange={(e) => setEditForm({ ...editForm, departmentId: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                >
+                  <option value="">Unassigned / None</option>
+                  {departments.map((d) => (
+                    <option key={d._id} value={d._id}>{d.name} ({d.code})</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-medium text-slate-700">Assigned Operational Permissions</label>
+                <button
+                  type="button"
+                  onClick={() => setEditForm({ ...editForm, permissions: [...(DEFAULT_ROLE_PERMISSIONS[editForm.role] || [])] })}
+                  className="text-[11px] text-teal-700 hover:underline font-medium"
+                >
+                  Reset to {editForm.role} defaults
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {ALL_PERMISSIONS.map((perm) => (
+                  <label key={perm} className="flex items-start gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer hover:bg-teal-50/40">
+                    <input
+                      type="checkbox"
+                      checked={editForm.permissions.includes(perm)}
+                      onChange={() => togglePermission(perm)}
+                      className="mt-0.5 accent-teal-700"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">{STAFF_PERMISSION_LABELS[perm].label}</p>
+                      <p className="text-[11px] text-slate-500">{STAFF_PERMISSION_LABELS[perm].description}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-5 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium hover:bg-teal-800 disabled:opacity-50">
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete User Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-lg font-bold text-red-700">Delete User Account?</h3>
+            <p className="text-sm text-slate-600">
+              Permanently delete <strong>{deleteTarget.name}</strong> ({deleteTarget.email})? This action cannot be undone. Consider using <strong>Revoke</strong> instead if you need to keep historical audit records intact.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleDeleteUser(deleteTarget)}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              >
+                {saving ? 'Deleting...' : 'Delete Account'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

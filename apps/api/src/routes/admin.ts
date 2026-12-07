@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { Role } from '@nagrik-setu/shared';
+import { Role, StaffPermission } from '@nagrik-setu/shared';
 import { Department, Category, Ward, User, AuditLog, Complaint } from '@nagrik-setu/domain';
 import { parseCookies, requireAuth, requireRole } from '../middleware/auth';
 import type { Types } from 'mongoose';
@@ -43,14 +43,28 @@ async function logAudit(
 }
 
 // ---------------------------------------------------------------------------
-// Departments
+// Offices & Departments
 // ---------------------------------------------------------------------------
 
+const permissionValues = Object.values(StaffPermission) as [string, ...string[]];
+
 const departmentSchema = z.object({
-  code: z.string().min(2).max(20),
-  name: z.string().min(2).max(100),
+  code: z.string().trim().min(2).max(20),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional(),
+  officeLocation: z.string().trim().max(200).optional(),
+  contactEmail: z.union([z.string().trim().email(), z.literal('')]).optional(),
+  contactPhone: z.string().trim().max(30).optional(),
+  officeHead: z.string().trim().max(100).optional(),
   categories: z.array(z.string()).default([]),
+  permissions: z.array(z.enum(permissionValues)).optional(),
   defaultSlaHours: z.number().int().positive().default(48),
+  isActive: z.boolean().optional(),
+});
+
+const departmentRevokeSchema = z.object({
+  revoked: z.boolean(),
+  reason: z.string().trim().max(500).optional(),
 });
 
 adminRouter.get('/admin/departments', ...staffReadAuth, async (_req: Request, res: Response) => {
@@ -77,6 +91,39 @@ adminRouter.put('/admin/departments/:id', ...adminAuth, async (req: Request, res
   res.json({ department });
 });
 
+adminRouter.patch('/admin/departments/:id/revoke', ...adminAuth, async (req: Request, res: Response) => {
+  const { revoked, reason } = departmentRevokeSchema.parse(req.body);
+  const before = await Department.findById(req.params.id);
+  if (!before) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Department not found' } });
+    return;
+  }
+
+  const update = revoked
+    ? {
+        $set: {
+          isActive: false,
+          revokedAt: new Date(),
+          revokedReason: reason || 'Revoked by administrator',
+        },
+      }
+    : {
+        $set: { isActive: true },
+        $unset: { revokedAt: 1, revokedReason: 1 },
+      };
+
+  const department = await Department.findByIdAndUpdate(req.params.id, update, { new: true });
+  await logAudit(
+    req,
+    revoked ? 'REVOKE' : 'RESTORE',
+    'Department',
+    before._id,
+    before.toObject(),
+    department?.toObject(),
+  );
+  res.json({ department });
+});
+
 adminRouter.delete('/admin/departments/:id', ...adminAuth, async (req: Request, res: Response) => {
   const before = await Department.findById(req.params.id);
   if (!before) {
@@ -84,6 +131,7 @@ adminRouter.delete('/admin/departments/:id', ...adminAuth, async (req: Request, 
     return;
   }
   await Department.findByIdAndDelete(req.params.id);
+  await User.updateMany({ departmentId: before._id }, { $unset: { departmentId: 1 } });
   await logAudit(req, 'DELETE', 'Department', before._id, before.toObject(), undefined);
   res.json({ success: true });
 });
@@ -195,16 +243,24 @@ adminRouter.get('/admin/users', ...staffReadAuth, async (req: Request, res: Resp
   const filter = role ? { role } : {};
   const users = await User.find(filter)
     .select('-passwordHash')
+    .populate('departmentId', 'name code')
     .sort({ createdAt: -1 })
     .limit(100);
   res.json({ users });
 });
 
 const userUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
   role: z.nativeEnum(Role).optional(),
   departmentId: z.string().nullable().optional(),
   wardIds: z.array(z.string()).optional(),
+  permissions: z.array(z.enum(permissionValues)).optional(),
   suspendedUntil: z.string().datetime().nullable().optional(),
+});
+
+const userRevokeSchema = z.object({
+  revoked: z.boolean(),
 });
 
 adminRouter.put('/admin/users/:id', ...adminAuth, async (req: Request, res: Response) => {
@@ -214,9 +270,74 @@ adminRouter.put('/admin/users/:id', ...adminAuth, async (req: Request, res: Resp
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
     return;
   }
-  const user = await User.findByIdAndUpdate(req.params.id, data, { new: true }).select('-passwordHash');
+  const updatePayload: Record<string, unknown> = { ...data };
+  if (data.departmentId === null || data.departmentId === '') {
+    delete updatePayload['departmentId'];
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: updatePayload, $unset: { departmentId: 1 } },
+      { new: true },
+    )
+      .select('-passwordHash')
+      .populate('departmentId', 'name code');
+    await logAudit(req, 'UPDATE', 'User', before._id, before.toObject(), user?.toObject());
+    res.json({ user });
+    return;
+  }
+  const user = await User.findByIdAndUpdate(req.params.id, updatePayload, { new: true })
+    .select('-passwordHash')
+    .populate('departmentId', 'name code');
   await logAudit(req, 'UPDATE', 'User', before._id, before.toObject(), user?.toObject());
   res.json({ user });
+});
+
+adminRouter.patch('/admin/users/:id/revoke', ...adminAuth, async (req: Request, res: Response) => {
+  const { revoked } = userRevokeSchema.parse(req.body);
+  if (req.params.id === req.user!.sub && revoked) {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'You cannot revoke your own access' } });
+    return;
+  }
+  const before = await User.findById(req.params.id).select('-passwordHash');
+  if (!before) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    return;
+  }
+  const update = revoked
+    ? {
+        $set: { suspendedUntil: new Date('2099-12-31T23:59:59.000Z') },
+        $unset: { refreshTokenFamily: 1 },
+      }
+    : {
+        $unset: { suspendedUntil: 1 },
+      };
+
+  const user = await User.findByIdAndUpdate(req.params.id, update, { new: true })
+    .select('-passwordHash')
+    .populate('departmentId', 'name code');
+  await logAudit(
+    req,
+    revoked ? 'REVOKE' : 'RESTORE',
+    'User',
+    before._id,
+    before.toObject(),
+    user?.toObject(),
+  );
+  res.json({ user });
+});
+
+adminRouter.delete('/admin/users/:id', ...adminAuth, async (req: Request, res: Response) => {
+  if (req.params.id === req.user!.sub) {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'You cannot delete your own account' } });
+    return;
+  }
+  const before = await User.findById(req.params.id).select('-passwordHash');
+  if (!before) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    return;
+  }
+  await User.findByIdAndDelete(req.params.id);
+  await logAudit(req, 'DELETE', 'User', before._id, before.toObject(), undefined);
+  res.json({ success: true });
 });
 
 // ---------------------------------------------------------------------------

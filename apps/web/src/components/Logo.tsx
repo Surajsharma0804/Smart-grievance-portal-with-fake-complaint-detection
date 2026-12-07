@@ -8,12 +8,8 @@ interface LogoProps {
 }
 
 /**
- * Nagrik Setu Official Vector Emblem ("Setu Crown")
- * Features:
- * - Parabolic suspension arch bridge (Setu) spanning citizen and administration
- * - Radiant amber beacon of vigilance & anti-fraud detection at the apex
- * - Vertical suspension cables (golden ratio milestones)
- * - Calming civic resolution waterlines beneath
+ * Nagrik Setu Official Vector Emblem ("Setu Crown") - UI/UX & SVG designed by Suraj.
+ * Renders crisp, resolution-independent civic bridge geometry using pure inline SVG so no external image fetch is needed.
  */
 export function NagrikSetuIcon({
   size = 'md',

@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Global Public Navigation Header & Footer Shell (UI/UX designed by Suraj).
+ * Uses 'use client' with usePathname for active route highlighting and useState for responsive mobile drawer toggling.
+ */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -15,6 +19,7 @@ const NAV_LINKS = [
 
 export function SiteHeader() {
   const pathname = usePathname();
+  // useState (by Suraj): controls mobile hamburger navigation drawer open/collapsed UI state
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (

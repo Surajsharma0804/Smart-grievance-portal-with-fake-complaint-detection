@@ -1,14 +1,14 @@
 /**
- * Cluster service for duplicate complaint management.
- * Links complaints to cluster heads, manages priority, supports split.
+ * Grievance clustering service (implemented by Suraj).
+ * Links high-confidence duplicates to a single cluster head and boosts priority logarithmically with cluster size.
  */
 import { Complaint } from '../models/complaint';
 import { ComplaintStatus } from '@nagrik-setu/shared';
 import type { Types } from 'mongoose';
 
 /**
- * Link a complaint to a cluster head (existing complaint).
- * Updates clusterSize on the head and sets primaryId/clusterId on the duplicate.
+ * Link a duplicate complaint to an existing cluster head (by Suraj).
+ * Uses async/await for sequential MongoDB atomic updates ($inc clusterSize, $push audit history, priority recalculation).
  */
 export async function linkToCluster(
   duplicateId: Types.ObjectId | string,

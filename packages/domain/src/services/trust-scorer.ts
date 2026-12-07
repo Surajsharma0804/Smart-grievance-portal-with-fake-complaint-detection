@@ -1,7 +1,6 @@
 /**
- * Trust scoring system from design.md §6.
- * Start at 100, subtract penalties, floor 0.
- * Verdict bands: >=70 pass, 40-69 review, <40 review+high priority.
+ * Multi-tier fake complaint trust scoring engine (implemented by Suraj).
+ * Combines EXIF GPS/time integrity, editing software flags, ELA tampering ratio, and perceptual cross-user matches into a 0-100 score.
  */
 import type { ExifSummary } from './exif';
 import { hasEditingSoftware } from './exif';

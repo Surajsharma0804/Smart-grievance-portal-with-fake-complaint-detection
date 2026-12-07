@@ -1,6 +1,6 @@
 /**
- * EXIF metadata extraction and normalization.
- * Uses exifr for parsing EXIF data from image buffers.
+ * EXIF metadata extraction and normalization (implemented by Suraj).
+ * Uses exifr asynchronously to read camera GPS, capture timestamp, and editing software tags for integrity verification.
  */
 
 export interface ExifSummary {
@@ -18,8 +18,8 @@ export const EDITING_SOFTWARE = [
 ] as const;
 
 /**
- * Extract and normalize EXIF data from an image buffer.
- * Returns a typed ExifSummary. Handles missing/malformed data gracefully.
+ * Extract and normalize EXIF data from an image buffer (by Suraj).
+ * Uses async/await with dynamic import so EXIF parsing stays non-blocking and degrades gracefully if metadata is stripped.
  */
 export async function extractExif(buffer: Buffer): Promise<ExifSummary> {
   try {

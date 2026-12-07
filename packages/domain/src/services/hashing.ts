@@ -1,3 +1,7 @@
+/**
+ * Cryptographic & perceptual image hashing module (implemented by Suraj).
+ * Detects exact binary duplicates (SHA-256) and visually similar/re-compressed photos (pHash, dHash, Hamming distance).
+ */
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 
@@ -9,7 +13,8 @@ export function sha256(buffer: Buffer): string {
 }
 
 /**
- * Hamming distance between two hex-encoded hashes of equal length.
+ * Hamming distance between two hex-encoded hashes of equal length (by Suraj).
+ * Counts differing bits via XOR so minor crops, watermarks, or re-encodings can still be matched as near-duplicates.
  */
 export function hammingDistance(a: string, b: string): number {
   if (a.length !== b.length) {
@@ -67,9 +72,8 @@ function dct2d(matrix: Float64Array, size: number): Float64Array {
 }
 
 /**
- * Perceptual hash using DCT.
- * Resize to 32×32 grayscale → 2D DCT → top-left 8×8 → threshold at median
- * (excluding DC coefficient) → 64-bit value as 16 hex chars.
+ * Perceptual hash using 2D DCT (implemented by Suraj).
+ * Uses async/await for Sharp 32x32 grayscale decoding; extracts low-frequency 8x8 coefficients robust to scaling/compression.
  */
 export async function pHash(buffer: Buffer): Promise<string> {
   const pixels = await sharp(buffer)
@@ -119,8 +123,8 @@ export async function pHash(buffer: Buffer): Promise<string> {
 }
 
 /**
- * Difference hash (dHash).
- * Resize to 9×8 grayscale → horizontal gradient → 64-bit as 16 hex chars.
+ * Difference hash (dHash) implemented by Suraj.
+ * Async Sharp resize to 9x8 tracks horizontal brightness gradients as a fast secondary perceptual fingerprint alongside pHash.
  */
 export async function dHash(buffer: Buffer): Promise<string> {
   const pixels = await sharp(buffer)

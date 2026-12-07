@@ -47,6 +47,7 @@ complaintRouter.get('/complaints/mine', ...auth, async (req: Request, res: Respo
   });
 });
 
+// Geospatial nearby endpoint (by Suraj): feeds the OpenStreetMap frontend using MongoDB 2dsphere $near radius search
 complaintRouter.get('/complaints/nearby', ...optAuth, async (req: Request, res: Response) => {
   const lng = Number(req.query.lng);
   const lat = Number(req.query.lat);

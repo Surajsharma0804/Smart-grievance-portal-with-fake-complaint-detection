@@ -1,6 +1,6 @@
 /**
- * Analysis orchestrator: stage-by-stage processing with persistence.
- * Resumes from last completed stage on retry.
+ * Multi-tier fraud & duplicate analysis orchestrator (wired by Suraj).
+ * Runs async stage-by-stage (ingest, pHash/dHash, EXIF, ELA forensics, embeddings, 2dsphere duplicate search, trust scoring) with retry recovery.
  */
 import sharp from 'sharp';
 import { Complaint, type IComplaint } from '../models/complaint';

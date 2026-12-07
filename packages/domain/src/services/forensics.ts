@@ -1,6 +1,6 @@
 /**
  * Image forensics: ELA (Error Level Analysis) and noise anomaly detection.
- * Uses sharp for image processing.
+ * Implemented by Suraj - uses Sharp for non-blocking image buffer decoding and pixel diffing.
  */
 import sharp from 'sharp';
 
@@ -28,14 +28,14 @@ const NOISE_SIGMA_THRESHOLD = 3;
 const AMPLIFY_FACTOR = 20;
 
 /**
- * Perform ELA analysis on an image buffer.
- * Recompresses at JPEG quality 90, takes absolute difference, computes statistics.
+ * Perform ELA analysis on an image buffer (by Suraj).
+ * Uses async/await because Sharp image decoding, resizing, and JPEG recompression run asynchronously in libvips worker threads.
  */
 export async function analyzeELA(
   imageBuffer: Buffer,
   opts?: { generateOverlay?: boolean; overlayPath?: string },
 ): Promise<ForensicsResult> {
-  // Decode and get raw pixels
+  // Decode raw image metadata with pixel cap to guard against decompression-bomb attacks
   const original = sharp(imageBuffer, { limitInputPixels: 100_000_000 });
   const meta = await original.metadata();
   const width = meta.width ?? 0;
@@ -45,7 +45,7 @@ export async function analyzeELA(
     throw new Error('Could not determine image dimensions');
   }
 
-  // Get raw pixel data from original
+  // Normalize to raw RGB pixels capped at 1280px so pixel-by-pixel comparison stays fast and memory-bounded
   const originalRaw = await sharp(imageBuffer)
     .resize({ width: Math.min(width, 1280), height: Math.min(height, 1280), fit: 'inside' })
     .removeAlpha()
@@ -55,7 +55,7 @@ export async function analyzeELA(
   const actualWidth = originalRaw.info.width;
   const actualHeight = originalRaw.info.height;
 
-  // Recompress at JPEG quality and decode
+  // Recompress at uniform JPEG quality 90; tampered regions show higher error delta than authentic regions
   const recompressedJpeg = await sharp(imageBuffer)
     .resize({ width: actualWidth, height: actualHeight, fit: 'inside' })
     .removeAlpha()
@@ -85,7 +85,7 @@ export async function analyzeELA(
   const variance = totalDiffSq / (pixelCount * channels) - mean * mean;
   const std = Math.sqrt(Math.max(0, variance));
 
-  // Block-level analysis
+  // Block-level analysis (by Suraj): partitions image into 16x16 tiles to localize spliced/pasted edits
   const blocksX = Math.floor(actualWidth / BLOCK_SIZE);
   const blocksY = Math.floor(actualHeight / BLOCK_SIZE);
   const totalBlocks = blocksX * blocksY;
@@ -113,7 +113,7 @@ export async function analyzeELA(
     }
   }
 
-  // Noise anomaly detection using block variance
+  // Noise anomaly detection (by Suraj): flags 16x16 blocks > 3 sigma from global grayscale variance (indicates compositing)
   const blockVariances: number[] = [];
   for (let by = 0; by < blocksY; by++) {
     for (let bx = 0; bx < blocksX; bx++) {

@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Real-Time Civic Statistics Cards (UI/UX designed by Suraj).
+ * Uses useState + useEffect to fetch live MongoDB metrics without blocking SSR and animate numeric counters at 60fps.
+ */
 import { useEffect, useState } from 'react';
 
 interface Stats {

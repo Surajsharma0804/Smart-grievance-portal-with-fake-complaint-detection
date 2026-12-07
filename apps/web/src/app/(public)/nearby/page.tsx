@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Nearby Civic Issues Map & OpenStreetMap Explorer (UI/UX and OpenStreetMap setup by Suraj).
+ * Uses 'use client' for browser Geolocation API, DOM Leaflet map mounting, and interactive radius filtering.
+ */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 
@@ -77,6 +81,7 @@ function leaflet(): LeafletStatic | null {
 }
 
 export default function NearbyPage() {
+  // React useState hooks (by Suraj): store live GPS coordinates, nearby grievance results, filter radius, and async loading/error UI states
   const [location, setLocation] = useState<LocationInfo | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
@@ -86,11 +91,12 @@ export default function NearbyPage() {
   const [error, setError] = useState<string | null>(null);
   const [leafletReady, setLeafletReady] = useState(false);
   const [activePin, setActivePin] = useState<string | null>(null);
+  // useRef hooks (by Suraj): hold persistent DOM container, Leaflet map instance, and marker handles across renders without triggering re-renders
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<unknown>(null);
   const markersRef = useRef<Array<{ remove: () => void }>>([]);
 
-  // Load Leaflet CSS & JS via CDN
+  // useEffect hook (by Suraj): injects OpenStreetMap/Leaflet CSS & JS via CDN once on mount and cleans up on unmount
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (leaflet()) { setLeafletReady(true); return; }
@@ -110,6 +116,7 @@ export default function NearbyPage() {
     return () => { css.remove(); script.remove(); };
   }, []);
 
+  // useCallback + async/await (by Suraj): memoizes non-blocking OpenStreetMap Nominatim reverse-geocoding so GPS coordinates resolve to street addresses
   const reverseGeocode = useCallback(async (lat: number, lng: number) => {
     try {
       const res = await fetch(
@@ -126,6 +133,7 @@ export default function NearbyPage() {
     } catch { return {}; }
   }, []);
 
+  // useCallback + async/await (by Suraj): queries MongoDB 2dsphere /api/complaints/nearby endpoint asynchronously and sorts results by Haversine distance
   const fetchNearby = useCallback(async (lat: number, lng: number, rad: number) => {
     setLoading(true);
     setError(null);
@@ -188,7 +196,7 @@ export default function NearbyPage() {
 
   useEffect(() => { requestLocation(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Initialize / update Leaflet map
+  // Initialize & sync Leaflet + OpenStreetMap tile layer (setup by Suraj): renders user GPS pulse, search radius ring, and category pins whenever state changes
   useEffect(() => {
     const L = leaflet();
     if (!L || !mapRef.current || !location) return;

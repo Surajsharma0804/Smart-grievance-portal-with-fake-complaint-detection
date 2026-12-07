@@ -1,6 +1,6 @@
 /**
- * Image embedding service with interface for different providers.
- * Supports stub (random vectors) for testing and caption-text mode.
+ * Vector embedding & semantic similarity service (implemented by Suraj).
+ * Provides L2 unit-normalization, cosine similarity dot products, and text/image embedding generation for clustering.
  */
 
 /**

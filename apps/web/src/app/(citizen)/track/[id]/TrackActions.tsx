@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Interactive Citizen Grievance Controls (UI/UX designed by Suraj).
+ * Uses useOptimistic for instant upvote feedback, useTransition for non-blocking server actions, and useState for modals.
+ */
 import { useState, useOptimistic, useTransition } from 'react';
 import {
   upvoteComplaintAction,

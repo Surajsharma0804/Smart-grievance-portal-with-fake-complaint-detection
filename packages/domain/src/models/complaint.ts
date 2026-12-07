@@ -168,7 +168,7 @@ const complaintSchema = new Schema<IComplaint>(
   { timestamps: true },
 );
 
-// Indexes (design.md §5.1)
+// Geospatial & cluster indexes (configured by Suraj): 2dsphere enables O(log N) spatial $near candidate lookup for clustering
 complaintSchema.index({ location: '2dsphere' });
 complaintSchema.index({ status: 1, createdAt: -1 });
 complaintSchema.index({ departmentId: 1, status: 1 });

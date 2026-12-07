@@ -1,3 +1,7 @@
+/**
+ * Nagrik Setu Public Landing Page (UI/UX designed by Suraj).
+ * Server Component combining zero-JS static hero/workflow sections with interactive client islands (QuickTrackForm, LiveStats).
+ */
 import Link from 'next/link';
 import { QuickTrackForm } from './QuickTrackForm';
 import { LiveStats } from './LiveStats';

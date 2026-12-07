@@ -1,7 +1,6 @@
 /**
- * Duplicate scoring using multi-signal formula from design.md §4.
- *
- * dupScore = 0.35*imageSim' + 0.30*embedSim' + 0.15*textSim + 0.10*distScore + 0.10*sameCat
+ * Hybrid spatial-semantic duplicate scoring engine (implemented by Suraj).
+ * Fuses perceptual Hamming distance (pHash), semantic vector cosine similarity, text match, Haversine distance, and category.
  */
 import { hammingDistance } from './hashing';
 import { cosineSimilarity } from './embedding';
@@ -46,7 +45,8 @@ function rescaleImageSim(hamming: number): number {
 }
 
 /**
- * Compute the best image similarity between two sets of media using pHash.
+ * Compute the best perceptual image similarity between two complaints using pHash & Hamming distance (by Suraj).
+ * Hamming <= 6 maps to 1.0 (visually identical) and >= 20 maps to 0.0 to tolerate minor camera angle or JPEG shifts.
  */
 function bestImageSimilarity(mediaA: IMedia[], mediaB: IMedia[]): number {
   let bestSim = 0;

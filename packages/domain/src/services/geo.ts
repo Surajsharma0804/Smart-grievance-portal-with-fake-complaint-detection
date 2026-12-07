@@ -1,5 +1,6 @@
 /**
- * Geospatial helpers: haversine distance, GeoJSON builders, radius checks.
+ * Geospatial math & GeoJSON utilities (implemented by Suraj).
+ * Calculates spherical Haversine distances for EXIF-vs-claimed GPS verification and spatial duplicate scoring.
  */
 
 const EARTH_RADIUS_M = 6_371_000;

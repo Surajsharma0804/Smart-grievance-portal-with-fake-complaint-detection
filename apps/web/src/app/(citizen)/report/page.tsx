@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Citizen Grievance Submission Form & OpenStreetMap Location Pinning (UI/UX & OSM integration by Suraj).
+ * Combines React 19 useActionState for server-validated form submission with async GPS reverse geocoding and direct image upload.
+ */
 import { useActionState, useState, useEffect, useCallback } from 'react';
 import {
   submitComplaintAction,
@@ -45,6 +49,7 @@ interface LocationInfo {
 const initial: ReportState = {};
 
 export default function ReportPage() {
+  // useActionState + useState hooks (by Suraj): manage server form errors/pending state, pinned OSM location, upload progress, and idempotency token
   const [state, action, pending] = useActionState(submitComplaintAction, initial);
   const [location, setLocation] = useState<LocationInfo | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
@@ -56,11 +61,12 @@ export default function ReportPage() {
   const [manualLng, setManualLng] = useState('');
   const [showManual, setShowManual] = useState(false);
 
+  // useEffect (by Suraj): generates a client-side UUID idempotency key after hydration so double-submits never create duplicate complaints
   useEffect(() => {
     setIdempotencyKey(crypto.randomUUID());
   }, []);
 
-  // Reverse geocode coordinates to get address details using OpenStreetMap Nominatim
+  // useCallback + async/await (by Suraj): calls OpenStreetMap Nominatim API to convert GPS lat/lng into structured street, ward, city, and pincode
   const reverseGeocode = useCallback(async (lat: number, lng: number): Promise<Partial<LocationInfo>> => {
     try {
       const res = await fetch(
@@ -155,6 +161,7 @@ export default function ReportPage() {
     setGeoLoading(false);
   }, [manualLat, manualLng, reverseGeocode]);
 
+  // async/await handler (by Suraj): requests presigned URLs from Next.js server action and uploads evidence photos directly without blocking UI
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     setUploadError(null);
     const files = Array.from(e.target.files || []);

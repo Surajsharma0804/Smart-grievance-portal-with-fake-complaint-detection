@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Watch Areas & Alert Preferences UI (UI/UX designed by Suraj).
+ * Uses useActionState for server-action validation, useState for GPS/category selection, and useTransition for async deletion.
+ */
 import { useActionState, useState, useTransition } from 'react';
 import {
   createSavedAreaAction,

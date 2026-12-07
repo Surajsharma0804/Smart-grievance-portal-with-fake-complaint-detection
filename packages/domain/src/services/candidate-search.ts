@@ -1,6 +1,6 @@
 /**
- * Candidate search for duplicate detection.
- * Uses $near query with status and time filters.
+ * Spatial-temporal candidate search for duplicate detection (implemented by Suraj).
+ * Uses async MongoDB $near queries backed by a 2dsphere geospatial index to pre-filter nearby open complaints.
  */
 import { Complaint, type IComplaint } from '../models/complaint';
 import { ComplaintStatus } from '@nagrik-setu/shared';
@@ -29,8 +29,8 @@ export interface CandidateSearchOpts {
 }
 
 /**
- * Find open complaint candidates near a location for duplicate checking.
- * Uses $near (requires 2dsphere index) with status and time filters.
+ * Find open complaint candidates near a location for duplicate checking (by Suraj).
+ * Uses async/await for non-blocking MongoDB 2dsphere $near query and explicitly selects hidden media.embedding vectors.
  */
 export async function findCandidates(opts: CandidateSearchOpts): Promise<IComplaint[]> {
   const cutoff = new Date(Date.now() - opts.windowDays * 24 * 60 * 60 * 1000);

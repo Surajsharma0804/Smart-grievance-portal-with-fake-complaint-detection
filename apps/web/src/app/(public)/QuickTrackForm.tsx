@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Instant Grievance ID Lookup Bar (UI/UX designed by Suraj).
+ * Uses useState for controlled uppercase ID input and useRouter for client-side navigation to /track/[id].
+ */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 

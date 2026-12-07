@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Searchable Municipal Departments & SLA Directory (UI/UX designed by Suraj).
+ * Uses useState for instant client-side filtering across department names, codes, and categories.
+ */
 import { useState } from 'react';
 
 interface Department {
